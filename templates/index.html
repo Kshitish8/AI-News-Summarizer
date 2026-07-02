@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NewsPulse — Live News Intelligence</title>
+    <meta name="description"
+        content="Live daily news with AI-powered sentiment analysis, bias detection, and entity extraction." />
+
+    <!-- Google Fonts — DM Sans + DM Serif Display -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=DM+Serif+Display&display=swap"
+        rel="stylesheet" />
+
+    <!-- Stylesheet -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+
+<body>
+
+    <div class="app-shell">
+
+        <!-- Navbar -->
+        <nav class="navbar">
+            <div class="nav-inner">
+                <div class="brand">
+                    <div class="brand-mark">NP</div>
+                    <span class="brand-name">NewsPulse</span>
+                </div>
+                <button class="theme-btn" id="theme-toggle" aria-label="Toggle theme">
+                    <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2">
+                        <circle cx="12" cy="12" r="5" />
+                        <path
+                            d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+                    </svg>
+                    <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                    </svg>
+                </button>
+            </div>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="main">
+
+            <!-- Hero Section -->
+            <div class="hero">
+                <h1 class="hero-title">Today's Headlines</h1>
+                <p class="hero-sub">AI-powered analysis of sentiment, media bias & key entities.</p>
+            </div>
+
+            <!-- Toolbar -->
+            <div class="toolbar">
+                <div class="tab-bar" id="category-tabs">
+                    <button class="tab-item active" data-category="general">General</button>
+                    <button class="tab-item" data-category="business">Business</button>
+                    <button class="tab-item" data-category="sports">Sports</button>
+                    <button class="tab-item" data-category="technology">Tech</button>
+                    <button class="tab-item" data-category="health">Health</button>
+                    <button class="tab-item" data-category="science">Science</button>
+                    <button class="tab-item" data-category="entertainment">Entertainment</button>
+                </div>
+
+                <div class="controls">
+                    <div class="select-wrap">
+                        <label for="country-select">Region</label>
+                        <select id="country-select">
+                            {% for code, name in countries.items() %}
+                            <option value="{{ code }}" {% if code=='in' %}selected{% endif %}>{{ name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="select-wrap">
+                        <label for="summary-length-select">Detail</label>
+                        <select id="summary-length-select">
+                            <option value="short">Brief</option>
+                            <option value="medium" selected>Standard</option>
+                            <option value="long">Full</option>
+                        </select>
+                    </div>
+                    <button class="fetch-btn" id="get-news-btn">
+                        <span id="btn-label">Fetch Stories</span>
+                        <span class="spinner hidden" id="spinner"></span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Status -->
+            <div class="feed-status hidden" id="status-line">
+                <span id="status-category">General</span> &middot; <span id="status-country">IN</span>
+            </div>
+
+            <!-- Error -->
+            <div class="alert hidden" id="error-box">
+                <p id="error-text"></p>
+                <button class="alert-close" id="error-close">&times;</button>
+            </div>
+
+            <!-- Feed -->
+            <div class="feed" id="news-cards"></div>
+
+        </main>
+
+        <!-- Footer -->
+        <footer class="site-footer">
+        </footer>
+
+    </div>
+
+    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+</body>
+
+</html>
