@@ -1,166 +1,278 @@
-/**
- * NewsPulse — Frontend Script
- * Editorial news feed with sentiment, bias, and entity display.
- */
+const $ = (id) => document.getElementById(id);
+const filters = $("filters");
+const TONES = ["Positive", "Neutral", "Negative"];
 
-// DOM
-const categoryTabs = document.getElementById("category-tabs");
-const countrySelect = document.getElementById("country-select");
-const summaryLength = document.getElementById("summary-length-select");
-const getNewsBtn = document.getElementById("get-news-btn");
-const btnLabel = document.getElementById("btn-label");
-const spinner = document.getElementById("spinner");
-const statusLine = document.getElementById("status-line");
-const statusCategory = document.getElementById("status-category");
-const statusCountry = document.getElementById("status-country");
-const errorBox = document.getElementById("error-box");
-const errorText = document.getElementById("error-text");
-const errorClose = document.getElementById("error-close");
-const newsCards = document.getElementById("news-cards");
-const themeToggle = document.getElementById("theme-toggle");
-
-let activeCategory = "general";
-
-// ── Theme ──
-(function initTheme() {
-    if (localStorage.getItem("theme") === "dark") document.body.classList.add("dark");
-})();
-
-themeToggle.addEventListener("click", () => {
-    document.body.classList.toggle("dark");
-    localStorage.setItem("theme", document.body.classList.contains("dark") ? "dark" : "light");
-});
-
-// ── Tabs ──
-categoryTabs.addEventListener("click", (e) => {
-    const tab = e.target.closest(".tab-item");
-    if (!tab) return;
-    categoryTabs.querySelectorAll(".tab-item").forEach(t => t.classList.remove("active"));
-    tab.classList.add("active");
-    activeCategory = tab.dataset.category;
-});
-
-// ── Error ──
-function showError(msg) {
-    errorText.textContent = msg;
-    errorBox.classList.remove("hidden");
-    clearTimeout(showError._t);
-    showError._t = setTimeout(() => errorBox.classList.add("hidden"), 8000);
-}
-errorClose.addEventListener("click", () => errorBox.classList.add("hidden"));
-
-// ── Loading ──
-function setLoading(on) {
-    getNewsBtn.disabled = on;
-    spinner.classList.toggle("hidden", !on);
-    btnLabel.textContent = on ? "Loading…" : "Fetch Stories";
-
-    if (on) {
-        newsCards.innerHTML = Array(4).fill(`
-            <div class="skel">
-                <div class="skel-line w30"></div>
-                <div class="skel-line w60"></div>
-                <div class="skel-line w90"></div>
-                <div class="skel-line w80"></div>
-                <div class="skel-line w40"></div>
-            </div>
-        `).join("");
-    }
+/** Create an element. Text is always set as text, never parsed as HTML. */
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (key in node) node[key] = value;
+    else node.setAttribute(key, value);
+  }
+  node.append(...children.filter((child) => child !== null && child !== undefined && child !== ""));
+  return node;
 }
 
-// ── Fetch ──
-getNewsBtn.addEventListener("click", fetchNews);
+function showMessage(box, text) {
+  box.textContent = text;
+  box.hidden = !text;
+}
 
-async function fetchNews() {
-    setLoading(true);
-    errorBox.classList.add("hidden");
+async function requestJson(url, options) {
+  let response;
+  try {
+    response = await fetch(url, options);
+  } catch (error) {
+    if (error.name === "AbortError") throw error;
+    throw new Error("Couldn't reach NewsPulse. Check that the app is still running.");
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `Something went wrong (status ${response.status}).`);
+  return data;
+}
 
+// Theme
+
+const themeButton = $("theme-toggle");
+function labelTheme() {
+  const dark = document.documentElement.dataset.theme === "dark";
+  themeButton.textContent = dark ? "Light" : "Dark";
+  themeButton.setAttribute("aria-label", `Use ${dark ? "light" : "dark"} theme`);
+}
+themeButton.addEventListener("click", () => {
+  const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = theme;
+  try { localStorage.setItem("theme", theme); } catch { /* Storage can be blocked. */ }
+  labelTheme();
+});
+labelTheme();
+
+// Views
+
+const viewButtons = document.querySelectorAll("[data-view]");
+function showView(name) {
+  for (const button of viewButtons) {
+    const current = button.dataset.view === name;
+    if (current) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+    $(`view-${button.dataset.view}`).hidden = !current;
+  }
+}
+for (const button of viewButtons) {
+  button.addEventListener("click", () => {
+    showView(button.dataset.view);
+    history.replaceState(null, "", button.dataset.view === "news" ? location.pathname + location.search : "#summarize");
+  });
+}
+
+// Headlines
+
+let articles = [];
+let tone = null;
+let pending = null;
+
+const timeFormat = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+function timeAgo(iso) {
+  if (!iso) return "";
+  const minutes = Math.round((new Date(iso) - Date.now()) / 60000);
+  if (minutes > -60) return timeFormat.format(Math.min(minutes, 0), "minute");
+  if (minutes > -60 * 24) return timeFormat.format(Math.round(minutes / 60), "hour");
+  return timeFormat.format(Math.round(minutes / 1440), "day");
+}
+
+function link(url, text) {
+  return url ? el("a", { href: url, target: "_blank", rel: "noopener" }, text) : text;
+}
+
+function names(entities) {
+  const all = [...entities.people, ...entities.places, ...entities.organizations].slice(0, 8);
+  if (!all.length) return null;
+  return el("p", { className: "names" }, ...all.map((name) => {
+    const button = el("button", { type: "button", title: `Search for ${name}` }, name);
+    button.addEventListener("click", () => {
+      showView("news");
+      filters.elements.q.value = name;
+      loadNews();
+      scrollTo({ top: 0 });
+    });
+    return button;
+  }));
+}
+
+function storyCard(article, index) {
+  const { label, because } = article.sentiment;
+  const reason = because.length ? `: ${because.map((word) => `“${word}”`).join(", ")}` : "";
+  const time = article.publishedAt
+    ? el("time", { dateTime: article.publishedAt, title: new Date(article.publishedAt).toLocaleString() }, timeAgo(article.publishedAt))
+    : null;
+  const related = article.related.length
+    ? el("ul", { className: "related", "aria-label": "Other coverage" }, ...article.related.map((item) =>
+        el("li", {}, link(item.url, item.title), item.source ? el("span", {}, ` ${item.source}`) : null)))
+    : null;
+  return el("article", { id: `story-${index}`, className: "story", tabIndex: -1, "data-tone": label },
+    el("div", { className: "lead" },
+      el("p", { className: "byline" },
+        article.source ? el("b", {}, article.source) : null,
+        article.lean ? el("span", {}, `${article.lean} outlet`) : null,
+        time),
+      el("h2", {}, link(article.url, article.title)),
+      el("p", { className: "tone" }, el("b", {}, label), reason),
+      names(article.entities)),
+    related);
+}
+
+/** One bar per headline: up for positive, down for negative, in feed order. */
+function drawPulse() {
+  $("pulse").replaceChildren(...articles.map((article, index) => {
+    const { label, score } = article.sentiment;
+    const bar = el("button", { type: "button", "data-tone": label, title: article.title, "aria-label": `${label}: ${article.title}` }, el("i"));
+    bar.firstChild.style.height = label === "Neutral" ? "3px" : `${14 + Math.abs(score) * 36}%`;
+    bar.addEventListener("click", () => {
+      if (tone && tone !== label) setTone(null);
+      const story = $(`story-${index}`);
+      story.scrollIntoView({ block: "center" });
+      story.focus({ preventScroll: true });
+    });
+    return bar;
+  }));
+}
+
+function setTone(next) {
+  tone = next;
+  for (const button of $("tones").children) button.setAttribute("aria-pressed", String((button.dataset.tone || null) === tone));
+  for (const item of document.querySelectorAll(".story, .pulse button")) {
+    const other = Boolean(tone) && item.dataset.tone !== tone;
+    if (item.matches(".story")) item.hidden = other;
+    else item.classList.toggle("dimmed", other);
+  }
+}
+
+function drawTones() {
+  const button = (value, text, count) => {
+    const node = el("button", { type: "button", disabled: !count, "data-tone": value }, `${text} ${count}`);
+    node.addEventListener("click", () => setTone(value || null));
+    return node;
+  };
+  $("tones").replaceChildren(
+    button("", "All", articles.length),
+    ...TONES.map((label) => button(label, label, articles.filter((a) => a.sentiment.label === label).length)),
+  );
+}
+
+function heading(data) {
+  const select = filters.elements.country;
+  const place = select.selectedOptions[0].textContent;
+  const about = select.selectedOptions[0].parentElement.label !== "English editions";
+  const category = data.category === "general" ? "headlines" : `${data.category} headlines`;
+  if (data.query) return `“${data.query}” in ${about ? `news about ${place}` : `the ${place} edition`}`;
+  if (about) return `English ${category} about ${place}`;
+  return `Top ${category}, ${place}`;
+}
+
+function drawNews(data) {
+  articles = data.articles;
+  showMessage($("news-message"), articles.length ? "" : "No headlines found. Try another category, region or search.");
+  $("news-heading").textContent = heading(data);
+  const notes = [];
+  if (data.stale) notes.push("Google News can't be reached, so these headlines are from earlier.");
+  if (!data.namesAvailable) notes.push("Names are hidden because the spaCy language model isn't installed.");
+  $("news-note").textContent = notes.join(" ");
+  drawPulse();
+  drawTones();
+  $("stories").replaceChildren(...articles.map(storyCard));
+  setTone(null);
+  $("overview").hidden = !articles.length;
+  $("news-status").textContent = `${articles.length} headlines loaded.`;
+}
+
+function filterParams() {
+  const params = new URLSearchParams(new FormData(filters));
+  if (!params.get("q").trim()) params.delete("q");
+  return params;
+}
+
+async function loadNews() {
+  pending?.abort();
+  const controller = (pending = new AbortController());
+  const params = filterParams();
+  history.replaceState(null, "", `?${params}`);
+  showMessage($("news-message"), "");
+  $("overview").hidden = true;
+  $("news-status").textContent = "Loading headlines.";
+  $("stories").replaceChildren(...Array.from({ length: 5 }, () => el("div", { className: "loading" }, el("i"), el("i"), el("i"))));
+  try {
+    const data = await requestJson(`/api/news?${params}`, { signal: controller.signal });
+    if (pending === controller) drawNews(data);
+  } catch (error) {
+    if (pending !== controller) return; // A newer request replaced this one.
+    $("stories").replaceChildren();
+    $("news-status").textContent = "";
+    showMessage($("news-message"), error.message);
+  }
+}
+
+filters.addEventListener("submit", (event) => { event.preventDefault(); loadNews(); });
+filters.addEventListener("change", (event) => {
+  if (event.target.name === "category") filters.elements.q.value = "";
+  if (event.target.name !== "q") loadNews();
+});
+
+// Summarizer
+
+$("summarize-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = event.submitter ?? event.target.querySelector("[type=submit]");
+  button.disabled = true;
+  showMessage($("summary-message"), "");
+  try {
+    drawSummary(await requestJson("/api/summarize", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: $("article").value, length: $("length").value }),
+    }));
+  } catch (error) {
+    $("summary").hidden = true;
+    showMessage($("summary-message"), error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+function drawSummary(data) {
+  const chosen = new Set(data.chosen);
+  const copy = el("button", { type: "button" }, "Copy summary");
+  copy.addEventListener("click", async () => {
     try {
-        const params = new URLSearchParams({
-            category: activeCategory,
-            country: countrySelect.value,
-            summary_length: summaryLength.value,
-        });
-
-        const res = await fetch(`/api/news?${params}`);
-        const data = await res.json();
-
-        if (!res.ok) {
-            showError(data.error || "Something went wrong.");
-            newsCards.innerHTML = "";
-            return;
-        }
-
-        statusCategory.textContent = cap(data.category);
-        statusCountry.textContent = data.country;
-        statusLine.classList.remove("hidden");
-        renderFeed(data.articles);
-
+      await navigator.clipboard.writeText(data.summary);
+      copy.textContent = "Copied";
     } catch {
-        showError("Network error — is the server running?");
-        newsCards.innerHTML = "";
-    } finally {
-        setLoading(false);
+      copy.textContent = "Couldn't copy. Select the text instead.";
     }
+  });
+  $("summary").replaceChildren(
+    el("div", {},
+      el("h2", {}, "Summary"),
+      el("p", { className: "digest" }, data.summary),
+      el("p", { className: "note" }, `${data.wordsAfter} words, from ${data.wordsBefore}.`),
+      names(data.entities),
+      copy),
+    el("div", {},
+      el("h2", {}, "Where it came from"),
+      el("p", { className: "original" }, ...data.sentences.flatMap((sentence, index) =>
+        [chosen.has(index) ? el("mark", {}, sentence) : sentence, " "]))),
+  );
+  $("summary").hidden = false;
 }
 
-// ── Render ──
-function renderFeed(articles) {
-    if (!articles?.length) {
-        newsCards.innerHTML = `<div class="empty-state"><p>No stories found. Try another category or region.</p></div>`;
-        return;
-    }
+// Start with whatever the address asks for.
 
-    newsCards.innerHTML = articles.map((a, i) => {
-        // Sentiment tag
-        const sClass = a.sentiment.label === "Positive" ? "tag-positive"
-            : a.sentiment.label === "Negative" ? "tag-negative" : "tag-neutral";
-        const sIcon = a.sentiment.label === "Positive" ? "↑"
-            : a.sentiment.label === "Negative" ? "↓" : "—";
-
-        // Bias tag
-        const bKey = a.bias.includes("Left") ? "left" : a.bias.includes("Right") ? "right" : "center";
-        const bClass = `tag-${bKey}`;
-
-        // Entities as chips
-        const ents = a.entities;
-        const allEnts = [
-            ...(ents.persons || []),
-            ...(ents.locations || []),
-            ...(ents.organizations || []),
-        ].slice(0, 8);
-
-        const entityChips = allEnts.length
-            ? `<div class="entities">${allEnts.map(e => `<span class="entity-chip">${esc(e)}</span>`).join("")}</div>`
-            : "";
-
-        // Date
-        const date = a.publishedAt
-            ? new Date(a.publishedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
-            : "";
-
-        return `
-            <article class="article" style="animation-delay:${i * .04}s">
-                <div class="article-meta">
-                    ${a.source ? `<span class="article-source">${esc(a.source)}</span>` : ""}
-                    ${date ? `<span class="article-date">${date}</span>` : ""}
-                </div>
-                <h2 class="article-title">${esc(a.title)}</h2>
-                <p class="article-summary"><span style="font-weight:600;color:var(--c-text-3);font-size:0.78rem;text-transform:uppercase;letter-spacing:.04em">Related&nbsp;&nbsp;</span>${esc(a.description)}</p>
-                <div class="tags-row">
-                    <span class="tag ${sClass}"><span class="tag-label">Sentiment</span> ${sIcon} ${a.sentiment.label}</span>
-                    <span class="tag ${bClass}"><span class="tag-label">Bias</span> ${a.bias}</span>
-                </div>
-                ${entityChips}
-                <a href="${esc(a.url)}" target="_blank" rel="noopener" class="read-link">
-                    Read full story
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17l9.2-9.2M17 17V7.8H7.8"/></svg>
-                </a>
-            </article>
-        `;
-    }).join("");
+for (const [key, value] of new URLSearchParams(location.search)) {
+  const control = filters.elements[key];
+  if (!control) continue;
+  const previous = control.value;
+  control.value = value;
+  if (!control.value) control.value = previous;
 }
-
-// ── Helpers ──
-function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
-function esc(s) { if (!s) return ""; const d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
+if (!filters.elements.category.value) filters.elements.category.value = "general";
+if (location.hash === "#summarize") showView("summarize");
+loadNews();

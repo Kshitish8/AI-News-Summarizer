@@ -1,273 +1,68 @@
-# 📰 AI News Summarizer & Sentiment Analyzer
+# NewsPulse: AI News Summarizer
 
-A Flask-based web application that fetches **live news articles** from **Google News RSS**, generates concise summaries, performs **sentiment analysis**, detects **news source bias**, and extracts **named entities** using Natural Language Processing (NLP).
+A Flask app that shows live Google News headlines with their sentiment, the outlet's political lean and the names involved, and summarizes any article you paste in. No API key needed.
 
-Unlike many news applications, this project **does not require a paid News API key**, as it retrieves real-time news directly from Google News RSS feeds.
+![Headlines with a sentiment bar for each story](docs/headlines.png)
 
----
+## Features
 
-## 📌 Features
+- **Live headlines** by category, region or search, with how other outlets covered the same story.
+- **Explained sentiment.** VADER scoring with rules for news wording ("won't" isn't "won", "crushed" is normal in sports). Each label shows the words behind it.
+- **Article summarizer.** Picks the most representative sentences with TextRank and highlights them in the original. It never rewords, so it can't invent facts.
+- **People, places and organizations** found with spaCy. Select a name to search for it.
+- **Outlet lean** for about 40 well-known outlets. Unlisted outlets get no label.
+- **Dependable loading.** Feeds are cached for five minutes, and earlier headlines are shown if Google can't be reached.
 
-* 🌍 Fetches live news from Google News RSS
-* 📰 Browse news by category and country
-* ✂️ Adjustable summary length (Short, Medium, Long)
-* 😊 Sentiment Analysis using VADER NLP
-* ⚖️ Source Bias Detection (Left, Center, Right)
-* 🧠 Named Entity Recognition using spaCy
-* 📱 Responsive web interface
-* ⚡ Fast loading with lightweight Flask backend
-* 🔑 No API key required
+![A summary beside the highlighted original](docs/summary.png)
 
----
+## Tech stack
 
-## 🛠️ Tech Stack
+Python 3.11+, Flask, spaCy, VADER, Requests, plain JavaScript and CSS, pytest.
 
-### Frontend
-
-* HTML5
-* CSS3
-* JavaScript
-
-### Backend
-
-* Python
-* Flask
-
-### NLP & AI
-
-* VADER Sentiment Analysis
-* spaCy (Named Entity Recognition)
-
-### Data Source
-
-* Google News RSS Feed
-
-### Libraries
-
-* Flask
-* Requests
-* VADER Sentiment
-* spaCy
-* XML ElementTree
-* Regular Expressions (re)
-
----
-
-## 📂 Project Structure
-
-```text
-AI-News-Summarizer/
-│
-├── app.py
-├── requirements.txt
-├── templates/
-│   └── index.html
-├── static/
-│   ├── css/
-│   ├── js/
-│   └── images/
-└── README.md
-```
-
----
-
-## ⚙️ Installation
-
-### 1. Clone the repository
+## Setup
 
 ```bash
-git clone https://github.com/yourusername/AI-News-Summarizer.git
+git clone https://github.com/Kshitish8/AI-News-Summarizer.git
 cd AI-News-Summarizer
-```
-
-### 2. Create a virtual environment
-
-Windows
-
-```bash
-python -m venv venv
-venv\Scripts\activate
-```
-
-Linux / macOS
-
-```bash
-python3 -m venv venv
-source venv/bin/activate
-```
-
-### 3. Install dependencies
-
-```bash
+python -m venv .venv
+.venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-```
-
-### 4. Install spaCy English model
-
-```bash
-python -m spacy download en_core_web_sm
-```
-
-### 5. Run the application
-
-```bash
 python app.py
 ```
 
-Open your browser and visit
+Open http://127.0.0.1:5000. The spaCy language model installs with the other requirements.
 
-```text
-http://127.0.0.1:5000
+Tests (no internet needed):
+
+```bash
+pip install -r requirements-dev.txt
+pytest
 ```
 
----
+## Structure
 
-## 🚀 How It Works
+```
+app.py               Routes and JSON
+newspulse/
+  feed.py            Google News RSS, parsing and cache
+  sentiment.py       Headline sentiment
+  summarizer.py      Article summaries
+  entities.py        Names
+  sources.py         Outlet lean
+templates/, static/  Interface
+tests/
+```
 
-1. User selects a news category and country.
-2. Flask sends a request to the Google News RSS feed.
-3. RSS XML data is parsed into news articles.
-4. Headlines are cleaned and summarized.
-5. VADER analyzes the sentiment of each headline.
-6. Source names are checked against a curated bias mapping.
-7. spaCy extracts people, organizations, and locations mentioned in the news.
-8. Results are displayed in a clean and interactive interface.
+## Limitations
 
----
+- Sentiment is judged from the headline alone. It misses sarcasm and context.
+- Outlet lean is a small hand-made list, not an official rating, and says nothing about a single story.
+- English only. Germany, France, Japan and nine other countries have no English Google News edition, so the app searches English news about them.
+- Feeds contain headlines only, so articles must be pasted in to be summarized.
+- Google provides these feeds for personal, non-commercial use.
 
-## 🧠 NLP Features
+## Author
 
-### Sentiment Analysis
+Kshitish Bhatt: [GitHub](https://github.com/Kshitish8), [LinkedIn](https://linkedin.com/in/kshitish-bhatt-678836272)
 
-The application uses the **VADER Sentiment Analyzer** to classify news headlines into:
-
-* Positive
-* Neutral
-* Negative
-
-It also returns a sentiment polarity score.
-
----
-
-### Named Entity Recognition
-
-spaCy identifies important entities such as:
-
-* People
-* Organizations
-* Locations
-
-Example:
-
-Headline:
-
-> Apple announces new AI features in California
-
-Entities Extracted:
-
-* Person: —
-* Organization: Apple
-* Location: California
-
----
-
-### Source Bias Detection
-
-The application classifies news sources using a predefined mapping based on publicly available media-bias references.
-
-Possible labels include:
-
-* Left-Leaning
-* Left-Center
-* Center
-* Right-Leaning
-
----
-
-## 🌎 Supported News Categories
-
-* General
-* Business
-* Technology
-* Sports
-* Science
-* Health
-* Entertainment
-
----
-
-## 🌍 Supported Countries
-
-The application supports multiple regions including:
-
-* India
-* United States
-* United Kingdom
-* Canada
-* Australia
-* Germany
-* France
-* Japan
-* Brazil
-* Singapore
-* UAE
-* China
-* South Korea
-* Italy
-* Spain
-* Mexico
-* Russia
-* South Africa
-* Nigeria
-* Egypt
-
----
-
-## 📚 Concepts Used
-
-* Flask Routing
-* REST API Design
-* XML Parsing
-* RSS Feeds
-* Natural Language Processing
-* Sentiment Analysis
-* Named Entity Recognition
-* Regular Expressions
-* JSON Responses
-* HTTP Requests
-* Modular Python Programming
-
----
-
-## 🔮 Future Enhancements
-
-* User authentication
-* Save favorite articles
-* AI-powered abstractive summarization using transformer models
-* News search functionality
-* Multilingual support
-* News recommendation system
-* Topic clustering
-* Cloud deployment using Docker and AWS
-* Database integration for article history
-
----
-
-## 📸 Screenshots
-
-Add screenshots of the application interface here.
-
----
-
-## 👨‍💻 Author
-
-**Kshitish Bhatt**
-
-* GitHub: https://github.com/Kshitish8
-* LinkedIn: https://linkedin.com/in/kshitish-bhatt-678836272
-
----
-
-## 📄 License
-
-This project is intended for educational and portfolio purposes.
+For educational and portfolio use. The bundled fonts are under the [SIL Open Font License](static/fonts/OFL.txt).

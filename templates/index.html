@@ -1,118 +1,100 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>NewsPulse — Live News Intelligence</title>
-    <meta name="description"
-        content="Live daily news with AI-powered sentiment analysis, bias detection, and entity extraction." />
-
-    <!-- Google Fonts — DM Sans + DM Serif Display -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-        href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=DM+Serif+Display&display=swap"
-        rel="stylesheet" />
-
-    <!-- Stylesheet -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NewsPulse</title>
+  <meta name="description" content="Live headlines with their sentiment, outlet lean and names, plus an article summarizer.">
+  <link rel="icon" href="{{ url_for('static', filename='icon.svg') }}">
+  <link rel="preload" href="{{ url_for('static', filename='fonts/bricolage-grotesque.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
+  <script type="module" src="{{ url_for('static', filename='js/script.js') }}"></script>
 </head>
-
 <body>
+  <a class="skip" href="#main">Skip to content</a>
 
-    <div class="app-shell">
+  <header class="masthead wrap">
+    <a class="brand" href="/">
+      <svg viewBox="0 0 44 28" aria-hidden="true"><path d="M1 14h9l4-11 7 22 6-17 3 6h13"/></svg>
+      NewsPulse
+    </a>
+    <nav aria-label="Main">
+      <button type="button" data-view="news" aria-current="page">Headlines</button>
+      <button type="button" data-view="summarize">Summarize</button>
+    </nav>
+    <button type="button" class="theme" id="theme-toggle">Dark</button>
+  </header>
 
-        <!-- Navbar -->
-        <nav class="navbar">
-            <div class="nav-inner">
-                <div class="brand">
-                    <div class="brand-mark">NP</div>
-                    <span class="brand-name">NewsPulse</span>
-                </div>
-                <button class="theme-btn" id="theme-toggle" aria-label="Toggle theme">
-                    <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        stroke-width="2">
-                        <circle cx="12" cy="12" r="5" />
-                        <path
-                            d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
-                    </svg>
-                    <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        stroke-width="2">
-                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-                    </svg>
-                </button>
-            </div>
-        </nav>
+  <main id="main" class="wrap" tabindex="-1">
+    <section id="view-news" aria-labelledby="news-heading">
+      <form id="filters" class="filters" role="search">
+        <fieldset class="categories">
+          <legend class="sr-only">Category</legend>
+          {% for code, name in categories.items() %}
+          <label><input type="radio" name="category" value="{{ code }}"{% if code == 'general' %} checked{% endif %}><span>{{ name }}</span></label>
+          {% endfor %}
+        </fieldset>
+        <label class="field">Region
+          <select name="country">
+            <optgroup label="English editions">
+              {% for code, name in editions.items() %}<option value="{{ code }}">{{ name }}</option>{% endfor %}
+            </optgroup>
+            <optgroup label="English news about">
+              {% for code, name in coverage.items() %}<option value="{{ code }}">{{ name }}</option>{% endfor %}
+            </optgroup>
+          </select>
+        </label>
+        <label class="field">Other coverage
+          <select name="summary_length">
+            <option value="short">1 headline</option>
+            <option value="medium" selected>2 headlines</option>
+            <option value="long">All headlines</option>
+          </select>
+        </label>
+        <label class="field search">Search
+          <input type="search" name="q" maxlength="100" placeholder="A person, place or topic">
+        </label>
+        <button type="submit" class="primary">Get headlines</button>
+      </form>
 
-        <!-- Main Content -->
-        <main class="main">
+      <div class="overview" id="overview" hidden>
+        <h1 id="news-heading"></h1>
+        <p id="news-note" class="note"></p>
+        <div class="pulse" id="pulse" role="group" aria-label="Sentiment of each headline"></div>
+        <p class="note key">One bar per headline, in order. Up is positive, down is negative. Select a bar to jump to its story.</p>
+        <div class="tones" id="tones" role="group" aria-label="Show headlines by sentiment"></div>
+      </div>
 
-            <!-- Hero Section -->
-            <div class="hero">
-                <h1 class="hero-title">Today's Headlines</h1>
-                <p class="hero-sub">AI-powered analysis of sentiment, media bias & key entities.</p>
-            </div>
+      <div id="news-status" role="status" class="sr-only"></div>
+      <div id="news-message" class="message" role="alert" hidden></div>
+      <div id="stories" class="stories"></div>
+    </section>
 
-            <!-- Toolbar -->
-            <div class="toolbar">
-                <div class="tab-bar" id="category-tabs">
-                    <button class="tab-item active" data-category="general">General</button>
-                    <button class="tab-item" data-category="business">Business</button>
-                    <button class="tab-item" data-category="sports">Sports</button>
-                    <button class="tab-item" data-category="technology">Tech</button>
-                    <button class="tab-item" data-category="health">Health</button>
-                    <button class="tab-item" data-category="science">Science</button>
-                    <button class="tab-item" data-category="entertainment">Entertainment</button>
-                </div>
+    <section id="view-summarize" aria-labelledby="summarize-heading" hidden>
+      <h1 id="summarize-heading">Summarize an article</h1>
+      <p class="note">Paste the text of a news story. The summary uses the article's own sentences, so nothing is reworded or made up.</p>
+      <form id="summarize-form">
+        <label class="field" for="article">Article text</label>
+        <textarea id="article" rows="12"></textarea>
+        <div class="summarize-actions">
+          <label class="field">Length
+            <select id="length">
+              <option value="short">2 sentences</option>
+              <option value="medium" selected>4 sentences</option>
+              <option value="long">7 sentences</option>
+            </select>
+          </label>
+          <button type="submit" class="primary">Summarize</button>
+        </div>
+      </form>
+      <div id="summary-message" class="message" role="alert" hidden></div>
+      <div id="summary" class="summary" aria-live="polite" hidden></div>
+    </section>
+  </main>
 
-                <div class="controls">
-                    <div class="select-wrap">
-                        <label for="country-select">Region</label>
-                        <select id="country-select">
-                            {% for code, name in countries.items() %}
-                            <option value="{{ code }}" {% if code=='in' %}selected{% endif %}>{{ name }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    <div class="select-wrap">
-                        <label for="summary-length-select">Detail</label>
-                        <select id="summary-length-select">
-                            <option value="short">Brief</option>
-                            <option value="medium" selected>Standard</option>
-                            <option value="long">Full</option>
-                        </select>
-                    </div>
-                    <button class="fetch-btn" id="get-news-btn">
-                        <span id="btn-label">Fetch Stories</span>
-                        <span class="spinner hidden" id="spinner"></span>
-                    </button>
-                </div>
-            </div>
-
-            <!-- Status -->
-            <div class="feed-status hidden" id="status-line">
-                <span id="status-category">General</span> &middot; <span id="status-country">IN</span>
-            </div>
-
-            <!-- Error -->
-            <div class="alert hidden" id="error-box">
-                <p id="error-text"></p>
-                <button class="alert-close" id="error-close">&times;</button>
-            </div>
-
-            <!-- Feed -->
-            <div class="feed" id="news-cards"></div>
-
-        </main>
-
-        <!-- Footer -->
-        <footer class="site-footer">
-        </footer>
-
-    </div>
-
-    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+  <footer class="wrap">
+    <p>Headlines come from Google News. Sentiment is scored by software from the headline alone and can be wrong. Outlet lean comes from a short hand-made list and is approximate.</p>
+  </footer>
 </body>
-
 </html>
